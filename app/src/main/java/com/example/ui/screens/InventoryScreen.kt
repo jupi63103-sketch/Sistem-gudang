@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.HotelSeedData
 import com.example.model.Category
 import com.example.model.HotelConstants
 import com.example.model.InventoryItem
@@ -383,18 +384,33 @@ private fun ItemEditorBottomSheet(
     onSave: (String, String, String, String, String, Double, Double, Double, String?, String?) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var code by remember { mutableStateOf(existing?.code.orEmpty()) }
-    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
-    val defaultDept = categories.firstOrNull()?.department ?: "Kitchen"
-    var dept by remember { mutableStateOf(existing?.department ?: defaultDept) }
-    val defaultSub = categories.firstOrNull { it.department == dept }?.subCategory ?: "Dry Goods & Groceries"
-    var subCat by remember { mutableStateOf(existing?.subCategory ?: defaultSub) }
-    var unit by remember { mutableStateOf(existing?.unit ?: "Pcs") }
-    var minStock by remember { mutableStateOf(existing?.minStock?.let { formatQty(it) } ?: "5") }
-    var curStock by remember { mutableStateOf(existing?.currentStock?.let { formatQty(it) } ?: "0") }
-    var unitPrice by remember { mutableStateOf(existing?.unitPrice?.toLong()?.toString() ?: "0") }
-    var expiry by remember { mutableStateOf(existing?.nearestExpiry.orEmpty()) }
-    var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
+    val effectiveCategories = remember(categories) {
+        if (categories.isNotEmpty()) {
+            categories
+        } else {
+            HotelSeedData.defaultCategories.mapIndexed { idx, seed ->
+                Category(
+                    id = "default_$idx",
+                    department = seed.department,
+                    subCategory = seed.subCategory,
+                    description = seed.description,
+                    sortOrder = seed.sortOrder
+                )
+            }
+        }
+    }
+    var code by remember(existing?.id) { mutableStateOf(existing?.code.orEmpty()) }
+    var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
+    val defaultDept = effectiveCategories.firstOrNull()?.department ?: "Kitchen"
+    var dept by remember(existing?.id) { mutableStateOf(existing?.department?.ifBlank { defaultDept } ?: defaultDept) }
+    val defaultSub = effectiveCategories.firstOrNull { it.department == dept }?.subCategory ?: "Dry Goods & Groceries"
+    var subCat by remember(existing?.id) { mutableStateOf(existing?.subCategory?.ifBlank { defaultSub } ?: defaultSub) }
+    var unit by remember(existing?.id) { mutableStateOf(existing?.unit ?: "Pcs") }
+    var minStock by remember(existing?.id) { mutableStateOf(existing?.minStock?.let { formatQty(it) } ?: "5") }
+    var curStock by remember(existing?.id) { mutableStateOf(existing?.currentStock?.let { formatQty(it) } ?: "0") }
+    var unitPrice by remember(existing?.id) { mutableStateOf(existing?.unitPrice?.toLong()?.toString() ?: "0") }
+    var expiry by remember(existing?.id) { mutableStateOf(existing?.nearestExpiry.orEmpty()) }
+    var notes by remember(existing?.id) { mutableStateOf(existing?.notes.orEmpty()) }
     var showScanner by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
@@ -439,13 +455,10 @@ private fun ItemEditorBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             CascadingCategoryFilter(
-                categories = categories,
+                categories = effectiveCategories,
                 selectedDepartment = dept,
                 selectedSubCategory = subCat,
-                onDepartmentChange = { newDept ->
-                    dept = newDept
-                    subCat = categories.firstOrNull { it.department == newDept }?.subCategory.orEmpty()
-                },
+                onDepartmentChange = { dept = it },
                 onSubCategoryChange = { subCat = it },
                 includeAll = false
             )

@@ -21,8 +21,11 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -190,6 +193,7 @@ fun KpiMetricCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SimpleDropdownField(
     label: String,
@@ -202,10 +206,16 @@ fun SimpleDropdownField(
     allLabel: String = "Semua"
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val displayList = if (includeAllOption) listOf(allLabel) + options else options
+    val displayList = remember(options, includeAllOption, allLabel) {
+        if (includeAllOption) listOf(allLabel) + options else options
+    }
     val displayValue = if (includeAllOption && selectedValue.isBlank()) allLabel else selectedValue
 
-    Box(modifier = modifier) {
+    ExposedDropdownMenuBox(
+        expanded = expanded && enabled,
+        onExpandedChange = { if (enabled) expanded = it },
+        modifier = modifier
+    ) {
         OutlinedTextField(
             value = displayValue,
             onValueChange = {},
@@ -214,7 +224,7 @@ fun SimpleDropdownField(
             singleLine = true,
             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = {
-                Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Pilih $label")
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled)
             },
             shape = MaterialTheme.shapes.medium,
             colors = OutlinedTextFieldDefaults.colors(
@@ -223,29 +233,34 @@ fun SimpleDropdownField(
                 disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
             ),
             modifier = Modifier
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
                 .fillMaxWidth()
         )
-        // Full overlay clickable box so the entire field opens dropdown reliably
-        if (enabled) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable { expanded = true }
-            )
-        }
-        DropdownMenu(
-            expanded = expanded,
+        ExposedDropdownMenu(
+            expanded = expanded && enabled,
             onDismissRequest = { expanded = false }
         ) {
-            displayList.forEach { option ->
+            if (displayList.isEmpty()) {
                 DropdownMenuItem(
-                    text = { Text(option) },
-                    onClick = {
-                        expanded = false
-                        onSelected(if (includeAllOption && option == allLabel) "" else option)
-                    }
+                    text = {
+                        Text(
+                            "Belum ada pilihan",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = { expanded = false },
+                    enabled = false
                 )
+            } else {
+                displayList.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            expanded = false
+                            onSelected(if (includeAllOption && option == allLabel) "" else option)
+                        }
+                    )
+                }
             }
         }
     }
@@ -261,15 +276,24 @@ fun CascadingCategoryFilter(
     modifier: Modifier = Modifier,
     includeAll: Boolean = true
 ) {
-    val departments = remember(categories) {
-        categories.map { it.department }.distinct().sorted()
-    }
-    val subCategories = remember(categories, selectedDepartment) {
-        if (selectedDepartment.isBlank()) {
-            categories.map { it.subCategory }.distinct().sorted()
+    val departments = remember(categories, selectedDepartment, includeAll) {
+        val base = categories.map { it.department }.filter { it.isNotBlank() }.distinct().sorted()
+        if (!includeAll && selectedDepartment.isNotBlank() && selectedDepartment !in base) {
+            (base + selectedDepartment).sorted()
         } else {
-            categories.filter { it.department == selectedDepartment }
-                .map { it.subCategory }.distinct().sorted()
+            base
+        }
+    }
+    val subCategories = remember(categories, selectedDepartment, selectedSubCategory, includeAll) {
+        val base = if (selectedDepartment.isBlank()) {
+            categories.map { it.subCategory }
+        } else {
+            categories.filter { it.department == selectedDepartment }.map { it.subCategory }
+        }.filter { it.isNotBlank() }.distinct().sorted()
+        if (!includeAll && selectedSubCategory.isNotBlank() && selectedSubCategory !in base) {
+            (base + selectedSubCategory).sorted()
+        } else {
+            base
         }
     }
 
@@ -283,7 +307,19 @@ fun CascadingCategoryFilter(
             options = departments,
             onSelected = { newDept ->
                 onDepartmentChange(newDept)
-                onSubCategoryChange("")
+                if (includeAll) {
+                    onSubCategoryChange("")
+                } else {
+                    val firstSub = categories
+                        .filter { it.department == newDept }
+                        .map { it.subCategory }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .sorted()
+                        .firstOrNull()
+                        .orEmpty()
+                    onSubCategoryChange(firstSub)
+                }
             },
             includeAllOption = includeAll,
             allLabel = "Semua Dept",
