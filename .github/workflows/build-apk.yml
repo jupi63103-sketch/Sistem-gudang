@@ -19,31 +19,22 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Configure pre-installed Android SDK & licenses
+      - name: Prepare Android SDK licenses
+        shell: bash
         run: |
+          set +e
+          set +o pipefail
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_DIR/licenses"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
-          echo "Menggunakan Android SDK di: $SDK_DIR"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n" > "$SDK_DIR/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_DIR/licenses/android-sdk-preview-license"
+          echo "SDK_DIR=$SDK_DIR"
+          ls -la "$SDK_DIR" || true
 
-          SDKMANAGER=""
-          if command -v sdkmanager >/dev/null 2>&1; then
-            SDKMANAGER="$(command -v sdkmanager)"
-          elif [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-          else
-            SDKMANAGER="$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
-          fi
-
-          if [ -n "$SDKMANAGER" ]; then
-            echo "Menemukan sdkmanager: $SDKMANAGER"
-            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" "platform-tools" "platforms;android-37" "build-tools;36.0.0" > /dev/null 2>&1 || true
-          else
-            echo "sdkmanager tidak ditemukan di $SDK_DIR, Gradle akan mengunduh komponen SDK otomatis."
-          fi
-
-      - name: Ensure debug keystore exists for signing
+      - name: Ensure debug keystore exists
+        shell: bash
         run: |
           if [ -f debug.keystore ]; then
             echo "Menggunakan debug.keystore yang tersedia."
@@ -55,7 +46,7 @@ jobs:
             echo "Menggunakan secret DEBUG_KEYSTORE_BASE64."
           else
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            echo "⚠️ Keystore baru dibuat otomatis. Tambahkan SHA-1/SHA-256 berikut ke Firebase Console agar Login Google aktif:"
+            echo "Keystore baru dibuat otomatis. Tambahkan SHA-1/SHA-256 berikut ke Firebase Console agar Login Google aktif:"
           fi
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
 
@@ -65,7 +56,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK (Siap Instal)
+      - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
       - name: Upload LogiHotel APK Artifact
