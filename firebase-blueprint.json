@@ -1,0 +1,227 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna dan hak akses peran staf hotel di koleksi users.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID pemilik profil" },
+        "displayName": { "type": "string", "description": "Nama lengkap staf" },
+        "email": { "type": "string", "description": "Alamat email Google staf" },
+        "photoUrl": { "type": "string", "description": "URL foto profil opsional" },
+        "role": {
+          "type": "string",
+          "enum": ["MENUNGGU_VERIFIKASI", "KEPALA_GUDANG", "STAF_DEPARTEMEN", "STAF_GUDANG", "FINANCE"]
+        },
+        "department": { "type": "string", "description": "Departemen tugas staf opsional" },
+        "active": { "type": "boolean", "description": "Status aktivasi akun staf" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["uid", "displayName", "email", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Hierarki Departemen dan Sub-Kategori barang gudang hotel.",
+      "type": "object",
+      "properties": {
+        "department": { "type": "string" },
+        "subCategory": { "type": "string" },
+        "description": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["department", "subCategory", "sortOrder", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Data master stok barang gudang hotel.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Kode barang atau barcode" },
+        "name": { "type": "string" },
+        "department": { "type": "string" },
+        "subCategory": { "type": "string" },
+        "unit": { "type": "string" },
+        "minStock": { "type": "number" },
+        "currentStock": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "nearestExpiry": { "type": "string", "description": "Tanggal kedaluwarsa terdekat YYYY-MM-DD opsional" },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["code", "name", "department", "subCategory", "unit", "minStock", "currentStock", "unitPrice", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StockRequest": {
+      "title": "StockRequest",
+      "description": "Permintaan barang departemen atau transfer cabang beserta kontrol approval.",
+      "type": "object",
+      "properties": {
+        "requestNumber": { "type": "string" },
+        "flowType": {
+          "type": "string",
+          "enum": ["Permintaan Kitchen", "Permintaan Bar", "Amenities Harian Housekeeping", "Transfer Cabang Lain"]
+        },
+        "targetBranch": { "type": "string" },
+        "department": { "type": "string" },
+        "requesterId": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["Menunggu Approval", "Disetujui Penuh", "Disetujui Sebagian", "Pending Restock", "Siap Diambil/Dikirim", "Selesai", "Ditolak"]
+        },
+        "deliveryMethod": { "type": "string", "enum": ["Ambil di Gudang", "Kirim ke Cabang"] },
+        "scheduleDateTime": { "type": "string" },
+        "headNote": { "type": "string" },
+        "requesterNote": { "type": "string" },
+        "totalEstimatedCost": { "type": "number" },
+        "totalApprovedCost": { "type": "number" },
+        "items": { "type": "array" },
+        "approvedBy": { "type": "string" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["requestNumber", "flowType", "department", "requesterId", "requesterName", "status", "deliveryMethod", "totalEstimatedCost", "totalApprovedCost", "items", "createdAt", "updatedAt"]
+    },
+    "GoodsReceiving": {
+      "title": "GoodsReceiving",
+      "description": "Pencatatan barang masuk dari supplier.",
+      "type": "object",
+      "properties": {
+        "receiveDate": { "type": "string" },
+        "supplierName": { "type": "string" },
+        "deliveryNoteNo": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemCode": { "type": "string" },
+        "itemName": { "type": "string" },
+        "department": { "type": "string" },
+        "subCategory": { "type": "string" },
+        "unit": { "type": "string" },
+        "qtyIn": { "type": "number" },
+        "purchaseUnitPrice": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "expiryDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "receivedBy": { "type": "string" },
+        "receivedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["receiveDate", "supplierName", "deliveryNoteNo", "itemId", "itemCode", "itemName", "department", "subCategory", "unit", "qtyIn", "purchaseUnitPrice", "totalValue", "receivedBy", "receivedByName", "createdAt", "updatedAt"]
+    },
+    "StockOpname": {
+      "title": "StockOpname",
+      "description": "Sesi hitung fisik stok opname rutin beserta nilai selisih.",
+      "type": "object",
+      "properties": {
+        "sessionNumber": { "type": "string" },
+        "title": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["Semua Barang", "Per Departemen"] },
+        "targetDepartment": { "type": "string" },
+        "status": { "type": "string", "enum": ["Berjalan", "Selesai"] },
+        "totalVarianceQty": { "type": "number" },
+        "totalVarianceValue": { "type": "number" },
+        "items": { "type": "array" },
+        "notes": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "completedBy": { "type": "string" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["sessionNumber", "title", "targetType", "status", "totalVarianceQty", "totalVarianceValue", "items", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "PurchaseRequest": {
+      "title": "PurchaseRequest",
+      "description": "Pengajuan pembelian barang ke bagian Purchasing.",
+      "type": "object",
+      "properties": {
+        "prNumber": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemCode": { "type": "string" },
+        "itemName": { "type": "string" },
+        "department": { "type": "string" },
+        "subCategory": { "type": "string" },
+        "unit": { "type": "string" },
+        "orderQty": { "type": "number" },
+        "estimatedUnitPrice": { "type": "number" },
+        "estimatedTotal": { "type": "number" },
+        "urgency": { "type": "string", "enum": ["Urgent", "Reguler"] },
+        "estimatedArrival": { "type": "string" },
+        "status": { "type": "string", "enum": ["Diajukan", "PO Terbit", "Sudah Diterima"] },
+        "sourceRequestId": { "type": "string" },
+        "notes": { "type": "string" },
+        "requestedBy": { "type": "string" },
+        "requestedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["prNumber", "itemCode", "itemName", "department", "subCategory", "unit", "orderQty", "estimatedUnitPrice", "estimatedTotal", "urgency", "estimatedArrival", "status", "requestedBy", "requestedByName", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Riwayat alur barang masuk, keluar permintaan, dan penyesuaian opname.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "itemCode": { "type": "string" },
+        "itemName": { "type": "string" },
+        "department": { "type": "string" },
+        "subCategory": { "type": "string" },
+        "movementType": { "type": "string", "enum": ["KELUAR_PERMINTAAN", "MASUK_SUPPLIER", "PENYESUAIAN_OPNAME"] },
+        "qtyChange": { "type": "number" },
+        "stockBefore": { "type": "number" },
+        "stockAfter": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "referenceNo": { "type": "string" },
+        "flowType": { "type": "string" },
+        "note": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["itemId", "itemCode", "itemName", "department", "subCategory", "movementType", "qtyChange", "stockBefore", "stockAfter", "unitPrice", "totalValue", "referenceNo", "actorId", "actorName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna staf hotel dan peran RBAC"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Master hierarki Departemen dan Sub-Kategori"
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Master stok gudang hotel"
+    },
+    "/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/StockRequest" },
+      "description": "Permintaan barang departemen dan approval Kepala Gudang"
+    },
+    "/receivings/{receivingId}": {
+      "schema": { "$ref": "#/entities/GoodsReceiving" },
+      "description": "Pencatatan barang masuk dari supplier"
+    },
+    "/opnames/{opnameId}": {
+      "schema": { "$ref": "#/entities/StockOpname" },
+      "description": "Sesi stok opname rutin"
+    },
+    "/purchase_requests/{prId}": {
+      "schema": { "$ref": "#/entities/PurchaseRequest" },
+      "description": "Pengajuan pembelian barang ke Purchasing"
+    },
+    "/stock_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Riwayat audit alur keluar-masuk barang"
+    }
+  }
+}

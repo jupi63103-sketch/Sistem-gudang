@@ -1,0 +1,6 @@
+{
+  "name": "LogiHotel",
+  "description": "Sistem manajemen stok, logistik gudang hotel, permintaan barang, stok opname, purchase request, dan laporan keuangan berbasis Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

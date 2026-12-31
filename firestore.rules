@@ -1,0 +1,415 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptTimestamp(data, key) {
+      return !(key in data) || data[key] == null || (data[key] is timestamp && data[key] <= request.time);
+    }
+
+    function isValidNumber(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    // Bootstrapped owner email (verified Google email only)
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'restuakbarullah8@gmail.com';
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
+    }
+
+    function userData() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function hasRole(roleName) {
+      return hasUserDoc() && userData().active == true && userData().role == roleName;
+    }
+
+    function isKepalaGudang() {
+      return isBootstrappedAdmin() || hasRole('KEPALA_GUDANG');
+    }
+
+    function isStafGudang() {
+      return hasRole('STAF_GUDANG');
+    }
+
+    function isStafDepartemen() {
+      return hasRole('STAF_DEPARTEMEN');
+    }
+
+    function isFinance() {
+      return hasRole('FINANCE');
+    }
+
+    function isActiveStaff() {
+      return isBootstrappedAdmin() || (hasUserDoc() && userData().active == true && userData().role in ['KEPALA_GUDANG', 'STAF_DEPARTEMEN', 'STAF_GUDANG', 'FINANCE']);
+    }
+
+    function isWarehouseTeam() {
+      return isKepalaGudang() || isStafGudang();
+    }
+
+    function isValidRole(role) {
+      return role in ['MENUNGGU_VERIFIKASI', 'KEPALA_GUDANG', 'STAF_DEPARTEMEN', 'STAF_GUDANG', 'FINANCE'];
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isOptString(data, 'photoUrl', 600)
+        && isValidRole(data.role)
+        && isOptString(data, 'department', 80)
+        && data.active is bool
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCategory(data) {
+      return data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.subCategory is string && data.subCategory.size() >= 1 && data.subCategory.size() <= 100
+        && isOptString(data, 'description', 300)
+        && isValidNumber(data.sortOrder, 0, 10000)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInventoryItem(data) {
+      return data.code is string && data.code.size() >= 1 && data.code.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.subCategory is string && data.subCategory.size() >= 1 && data.subCategory.size() <= 100
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30
+        && isValidNumber(data.minStock, 0, 10000000)
+        && isValidNumber(data.currentStock, 0, 100000000)
+        && isValidNumber(data.unitPrice, 0, 10000000000)
+        && isOptString(data, 'nearestExpiry', 30)
+        && isOptString(data, 'notes', 500)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStockRequest(data) {
+      return data.requestNumber is string && data.requestNumber.size() >= 3 && data.requestNumber.size() <= 60
+        && data.flowType in ['Permintaan Kitchen', 'Permintaan Bar', 'Amenities Harian Housekeeping', 'Transfer Cabang Lain']
+        && isOptString(data, 'targetBranch', 100)
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.requesterId is string && data.requesterId.size() >= 1 && data.requesterId.size() <= 128
+        && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 100
+        && data.status in ['Menunggu Approval', 'Disetujui Penuh', 'Disetujui Sebagian', 'Pending Restock', 'Siap Diambil/Dikirim', 'Selesai', 'Ditolak']
+        && data.deliveryMethod in ['Ambil di Gudang', 'Kirim ke Cabang']
+        && isOptString(data, 'scheduleDateTime', 60)
+        && isOptString(data, 'headNote', 500)
+        && isOptString(data, 'requesterNote', 500)
+        && isValidNumber(data.totalEstimatedCost, 0, 100000000000)
+        && isValidNumber(data.totalApprovedCost, 0, 100000000000)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.items[0] is map
+        && isOptString(data, 'approvedBy', 128)
+        && isOptTimestamp(data, 'completedAt')
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGoodsReceiving(data) {
+      return data.receiveDate is string && data.receiveDate.size() >= 8 && data.receiveDate.size() <= 20
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120
+        && data.deliveryNoteNo is string && data.deliveryNoteNo.size() >= 1 && data.deliveryNoteNo.size() <= 80
+        && data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128
+        && data.itemCode is string && data.itemCode.size() >= 1 && data.itemCode.size() <= 64
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.subCategory is string && data.subCategory.size() >= 1 && data.subCategory.size() <= 100
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30
+        && isValidNumber(data.qtyIn, 0.001, 10000000)
+        && isValidNumber(data.purchaseUnitPrice, 0, 10000000000)
+        && isValidNumber(data.totalValue, 0, 1000000000000)
+        && isOptString(data, 'expiryDate', 30)
+        && isOptString(data, 'notes', 500)
+        && data.receivedBy is string && data.receivedBy.size() >= 1 && data.receivedBy.size() <= 128
+        && data.receivedByName is string && data.receivedByName.size() >= 1 && data.receivedByName.size() <= 100
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStockOpname(data) {
+      return data.sessionNumber is string && data.sessionNumber.size() >= 3 && data.sessionNumber.size() <= 60
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.targetType in ['Semua Barang', 'Per Departemen']
+        && isOptString(data, 'targetDepartment', 80)
+        && data.status in ['Berjalan', 'Selesai']
+        && isValidNumber(data.totalVarianceQty, -100000000, 100000000)
+        && isValidNumber(data.totalVarianceValue, -1000000000000, 1000000000000)
+        && data.items is list && data.items.size() <= 200
+        && (data.items.size() == 0 || data.items[0] is map)
+        && isOptString(data, 'notes', 500)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100
+        && isOptString(data, 'completedBy', 128)
+        && isOptTimestamp(data, 'completedAt')
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPurchaseRequest(data) {
+      return data.prNumber is string && data.prNumber.size() >= 3 && data.prNumber.size() <= 60
+        && isOptString(data, 'itemId', 128)
+        && data.itemCode is string && data.itemCode.size() >= 1 && data.itemCode.size() <= 64
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.subCategory is string && data.subCategory.size() >= 1 && data.subCategory.size() <= 100
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30
+        && isValidNumber(data.orderQty, 0.001, 10000000)
+        && isValidNumber(data.estimatedUnitPrice, 0, 10000000000)
+        && isValidNumber(data.estimatedTotal, 0, 1000000000000)
+        && data.urgency in ['Urgent', 'Reguler']
+        && data.estimatedArrival is string && data.estimatedArrival.size() >= 8 && data.estimatedArrival.size() <= 20
+        && data.status in ['Diajukan', 'PO Terbit', 'Sudah Diterima']
+        && isOptString(data, 'sourceRequestId', 128)
+        && isOptString(data, 'notes', 500)
+        && data.requestedBy is string && data.requestedBy.size() >= 1 && data.requestedBy.size() <= 128
+        && data.requestedByName is string && data.requestedByName.size() >= 1 && data.requestedByName.size() <= 100
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStockMovement(data) {
+      return data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128
+        && data.itemCode is string && data.itemCode.size() >= 1 && data.itemCode.size() <= 64
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.subCategory is string && data.subCategory.size() >= 1 && data.subCategory.size() <= 100
+        && data.movementType in ['KELUAR_PERMINTAAN', 'MASUK_SUPPLIER', 'PENYESUAIAN_OPNAME']
+        && isValidNumber(data.qtyChange, -100000000, 100000000)
+        && isValidNumber(data.stockBefore, 0, 100000000)
+        && isValidNumber(data.stockAfter, 0, 100000000)
+        && isValidNumber(data.unitPrice, 0, 10000000000)
+        && isValidNumber(data.totalValue, 0, 1000000000000)
+        && data.referenceNo is string && data.referenceNo.size() >= 1 && data.referenceNo.size() <= 80
+        && isOptString(data, 'flowType', 80)
+        && isOptString(data, 'note', 400)
+        && data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- 1. Users Collection (PII isolated to owner & Kepala Gudang) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isKepalaGudang());
+      allow list: if isKepalaGudang();
+
+      allow create: if isSignedIn() && isValidId(userId)
+        && request.auth.uid == userId
+        && incoming().uid == request.auth.uid
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'role', 'department', 'active', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming())
+        && (
+          (isBootstrappedAdmin() && incoming().role == 'KEPALA_GUDANG' && incoming().active == true) ||
+          (incoming().role == 'MENUNGGU_VERIFIKASI' && incoming().active == false)
+        );
+
+      allow update: if isSignedIn() && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Kepala Gudang can manage roles, active status, department
+          (isKepalaGudang() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'department', 'active', 'displayName', 'photoUrl', 'updatedAt'])) ||
+          // Owner can only update their displayName/photoUrl (never role or active)
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']) && incoming().role == existing().role && incoming().active == existing().active)
+        );
+
+      allow delete: if isKepalaGudang() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // --- 2. Categories Collection (Departemen -> Sub-Kategori) ---
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && isActiveStaff();
+      allow list: if isActiveStaff();
+
+      allow create: if isKepalaGudang() && isValidId(categoryId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().keys().hasAll(['department', 'subCategory', 'sortOrder', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['department', 'subCategory', 'description', 'sortOrder', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidCategory(incoming());
+
+      allow update: if isKepalaGudang() && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['department', 'subCategory', 'description', 'sortOrder', 'updatedAt']);
+
+      allow delete: if isKepalaGudang() && isValidId(categoryId);
+    }
+
+    // --- 3. Inventory Items (Master Stok Gudang) ---
+    match /items/{itemId} {
+      allow get: if isValidId(itemId) && isActiveStaff();
+      allow list: if isActiveStaff();
+
+      allow create: if isKepalaGudang() && isValidId(itemId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().keys().hasAll(['code', 'name', 'department', 'subCategory', 'unit', 'minStock', 'currentStock', 'unitPrice', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['code', 'name', 'department', 'subCategory', 'unit', 'minStock', 'currentStock', 'unitPrice', 'nearestExpiry', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidInventoryItem(incoming());
+
+      allow update: if isValidId(itemId)
+        && isValidInventoryItem(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Kepala Gudang has full update rights (excluding immutable fields)
+          (isKepalaGudang() && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'department', 'subCategory', 'unit', 'minStock', 'currentStock', 'unitPrice', 'nearestExpiry', 'notes', 'updatedAt'])) ||
+          // Staf Gudang can update stock qty and expiry date during Receiving / Opname, NEVER unitPrice
+          (isStafGudang() && incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'nearestExpiry', 'updatedAt']) && incoming().unitPrice == existing().unitPrice)
+        );
+
+      allow delete: if isKepalaGudang() && isValidId(itemId);
+    }
+
+    // --- 4. Stock Requests (Permintaan Barang & Approval) ---
+    match /requests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isKepalaGudang() || isFinance() || isStafGudang() ||
+        (isStafDepartemen() && existing().requesterId == request.auth.uid)
+      );
+      allow list: if (
+        isKepalaGudang() || isFinance() || isStafGudang() ||
+        (isStafDepartemen() && resource.data.requesterId == request.auth.uid)
+      );
+
+      allow create: if isValidId(requestId)
+        && (isKepalaGudang() || isStafDepartemen())
+        && incoming().requesterId == request.auth.uid
+        && incoming().status == 'Menunggu Approval'
+        && incoming().keys().hasAll(['requestNumber', 'flowType', 'department', 'requesterId', 'requesterName', 'status', 'deliveryMethod', 'totalEstimatedCost', 'totalApprovedCost', 'items', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['requestNumber', 'flowType', 'targetBranch', 'department', 'requesterId', 'requesterName', 'status', 'deliveryMethod', 'scheduleDateTime', 'headNote', 'requesterNote', 'totalEstimatedCost', 'totalApprovedCost', 'items', 'approvedBy', 'completedAt', 'createdAt', 'updatedAt'])
+        && isValidStockRequest(incoming());
+
+      // Only Kepala Gudang can approve/update request status & schedule
+      allow update: if isKepalaGudang() && isValidId(requestId)
+        && isValidStockRequest(incoming())
+        && incoming().requesterId == existing().requesterId
+        && incoming().requestNumber == existing().requestNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveryMethod', 'scheduleDateTime', 'headNote', 'totalApprovedCost', 'items', 'approvedBy', 'completedAt', 'updatedAt']);
+
+      allow delete: if isKepalaGudang() && isValidId(requestId);
+    }
+
+    // --- 5. Goods Receiving (Barang Masuk) ---
+    match /receivings/{receivingId} {
+      allow get: if isValidId(receivingId) && (isWarehouseTeam() || isFinance());
+      allow list: if isWarehouseTeam() || isFinance();
+
+      allow create: if isWarehouseTeam() && isValidId(receivingId)
+        && incoming().receivedBy == request.auth.uid
+        && incoming().keys().hasAll(['receiveDate', 'supplierName', 'deliveryNoteNo', 'itemId', 'itemCode', 'itemName', 'department', 'subCategory', 'unit', 'qtyIn', 'purchaseUnitPrice', 'totalValue', 'receivedBy', 'receivedByName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['receiveDate', 'supplierName', 'deliveryNoteNo', 'itemId', 'itemCode', 'itemName', 'department', 'subCategory', 'unit', 'qtyIn', 'purchaseUnitPrice', 'totalValue', 'expiryDate', 'notes', 'receivedBy', 'receivedByName', 'createdAt', 'updatedAt'])
+        && isValidGoodsReceiving(incoming());
+
+      allow update: if isKepalaGudang() && isValidId(receivingId)
+        && isValidGoodsReceiving(incoming())
+        && incoming().receivedBy == existing().receivedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'expiryDate', 'updatedAt']);
+
+      allow delete: if isKepalaGudang() && isValidId(receivingId);
+    }
+
+    // --- 6. Stock Opname (Hitung Fisik) ---
+    match /opnames/{opnameId} {
+      allow get: if isValidId(opnameId) && (isWarehouseTeam() || isFinance());
+      allow list: if isWarehouseTeam() || isFinance();
+
+      allow create: if isWarehouseTeam() && isValidId(opnameId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().status == 'Berjalan'
+        && incoming().keys().hasAll(['sessionNumber', 'title', 'targetType', 'status', 'totalVarianceQty', 'totalVarianceValue', 'items', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['sessionNumber', 'title', 'targetType', 'targetDepartment', 'status', 'totalVarianceQty', 'totalVarianceValue', 'items', 'notes', 'createdBy', 'createdByName', 'completedBy', 'completedAt', 'createdAt', 'updatedAt'])
+        && isValidStockOpname(incoming());
+
+      allow update: if isWarehouseTeam() && isValidId(opnameId)
+        && isValidStockOpname(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().sessionNumber == existing().sessionNumber
+        && incoming().createdAt == existing().createdAt
+        && (existing().status != 'Selesai' || isKepalaGudang())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'totalVarianceQty', 'totalVarianceValue', 'items', 'notes', 'completedBy', 'completedAt', 'updatedAt']);
+
+      allow delete: if isKepalaGudang() && isValidId(opnameId);
+    }
+
+    // --- 7. Purchase Requests (Pengajuan Penambahan Barang) ---
+    match /purchase_requests/{prId} {
+      allow get: if isValidId(prId) && (isWarehouseTeam() || isFinance());
+      allow list: if isWarehouseTeam() || isFinance();
+
+      allow create: if isKepalaGudang() && isValidId(prId)
+        && incoming().requestedBy == request.auth.uid
+        && incoming().keys().hasAll(['prNumber', 'itemCode', 'itemName', 'department', 'subCategory', 'unit', 'orderQty', 'estimatedUnitPrice', 'estimatedTotal', 'urgency', 'estimatedArrival', 'status', 'requestedBy', 'requestedByName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['prNumber', 'itemId', 'itemCode', 'itemName', 'department', 'subCategory', 'unit', 'orderQty', 'estimatedUnitPrice', 'estimatedTotal', 'urgency', 'estimatedArrival', 'status', 'sourceRequestId', 'notes', 'requestedBy', 'requestedByName', 'createdAt', 'updatedAt'])
+        && isValidPurchaseRequest(incoming());
+
+      allow update: if isKepalaGudang() && isValidId(prId)
+        && isValidPurchaseRequest(incoming())
+        && incoming().requestedBy == existing().requestedBy
+        && incoming().prNumber == existing().prNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['orderQty', 'estimatedUnitPrice', 'estimatedTotal', 'urgency', 'estimatedArrival', 'status', 'notes', 'updatedAt']);
+
+      allow delete: if isKepalaGudang() && isValidId(prId);
+    }
+
+    // --- 8. Stock Movements (Immutable Audit Trail) ---
+    match /stock_movements/{movementId} {
+      allow get: if isValidId(movementId) && (isWarehouseTeam() || isFinance());
+      allow list: if isWarehouseTeam() || isFinance();
+
+      allow create: if isWarehouseTeam() && isValidId(movementId)
+        && incoming().actorId == request.auth.uid
+        && incoming().keys().hasAll(['itemId', 'itemCode', 'itemName', 'department', 'subCategory', 'movementType', 'qtyChange', 'stockBefore', 'stockAfter', 'unitPrice', 'totalValue', 'referenceNo', 'actorId', 'actorName', 'createdAt'])
+        && incoming().keys().hasOnly(['itemId', 'itemCode', 'itemName', 'department', 'subCategory', 'movementType', 'qtyChange', 'stockBefore', 'stockAfter', 'unitPrice', 'totalValue', 'referenceNo', 'flowType', 'note', 'actorId', 'actorName', 'createdAt'])
+        && isValidStockMovement(incoming());
+
+      allow update, delete: if false;
+    }
+  }
+}
